@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>BL0SS0M — Adaptive Mastering</title>
+    <!-- PWA -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#d4a0aa">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="BL0SS0M">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-wrapper">
+        <div class="panel">
+            <div class="panel-grain"></div>
+            <div class="panel-scanlines"></div>
+            <!-- VHS overlay (animated via canvas) -->
+            <canvas id="vhsOverlay" class="vhs-overlay"></canvas>
+
+            <!-- Top bar -->
+            <div class="panel-top">
+                <span class="logo">BL0SS0M</span>
+                <span class="version">adaptive mastering</span>
+                <div class="panel-top-right">
+                    <button id="bypassBtn" class="toggle-btn" title="Bypass (B)">
+                        <span class="toggle-dot"></span>
+                        <span class="toggle-label">BYPASS</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Drop Zone -->
+            <div id="dropZone" class="drop-zone">
+                <div class="drop-zone-inner">
+                    <svg class="drop-icon" viewBox="0 0 80 80" fill="none">
+                        <g transform="translate(40,40)">
+                            <ellipse rx="10" ry="18" fill="#d4a0aa" transform="rotate(0) translate(0,-8)" opacity="0.7"/>
+                            <ellipse rx="10" ry="18" fill="#c89098" transform="rotate(72) translate(0,-8)" opacity="0.7"/>
+                            <ellipse rx="10" ry="18" fill="#d4a0aa" transform="rotate(144) translate(0,-8)" opacity="0.7"/>
+                            <ellipse rx="10" ry="18" fill="#c89098" transform="rotate(216) translate(0,-8)" opacity="0.7"/>
+                            <ellipse rx="10" ry="18" fill="#d4a0aa" transform="rotate(288) translate(0,-8)" opacity="0.7"/>
+                            <circle r="5" fill="#b8808a" opacity="0.9"/>
+                        </g>
+                    </svg>
+                    <p class="drop-text">Tap to load your track</p>
+                    <p class="drop-sub">WAV · MP3 · FLAC · AAC · M4A</p>
+                    <!-- Mobile: explicit audio MIME types prevent iOS from defaulting to camera/photos -->
+                    <input type="file" id="fileInput" accept="audio/*,audio/wav,audio/mp3,audio/mpeg,audio/flac,audio/aac,audio/m4a,audio/x-m4a,.wav,.mp3,.flac,.aac,.m4a" hidden>
+                    <button id="browseBtn" class="browse-btn">BROWSE FILES</button>
+                </div>
+            </div>
+
+            <!-- Waveform Display -->
+            <div id="waveformSection" class="waveform-section hidden">
+                <div class="waveform-header">
+                    <span id="fileName" class="file-name">—</span>
+                    <span id="fileInfo" class="file-info">—</span>
+                </div>
+                <canvas id="waveformCanvas" class="waveform-canvas"></canvas>
+                <div class="transport">
+                    <button id="playBtn" class="transport-btn" title="Play/Pause (Space)">
+                        <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>
+                        <svg id="pauseIcon" viewBox="0 0 24 24" fill="currentColor" class="hidden"><rect x="5" y="4" width="4" height="16"/><rect x="15" y="4" width="4" height="16"/></svg>
+                    </button>
+                    <button id="stopBtn" class="transport-btn" title="Stop (Esc)">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="1"/></svg>
+                    </button>
+                    <span id="timeDisplay" class="time-display">0:00 / 0:00</span>
+                    <button id="newFileBtn" class="transport-btn small" title="Load new file">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Analysis Panel -->
+            <div id="analysisPanel" class="analysis-panel hidden">
+                <div class="analysis-header">
+                    <span class="analysis-title">ANALYSIS</span>
+                    <span class="analysis-badge" id="analysisStatus">—</span>
+                </div>
+                <div class="analysis-grid">
+                    <div class="analysis-item">
+                        <span class="analysis-label">RMS</span>
+                        <span class="analysis-value" id="analysisRMS">—</span>
+                    </div>
+                    <div class="analysis-item">
+                        <span class="analysis-label">PEAK</span>
+                        <span class="analysis-value" id="analysisPeak">—</span>
+                    </div>
+                    <div class="analysis-item">
+                        <span class="analysis-label">LUFS</span>
+                        <span class="analysis-value" id="analysisLUFS">—</span>
+                    </div>
+                    <div class="analysis-item">
+                        <span class="analysis-label">RANGE</span>
+                        <span class="analysis-value" id="analysisDynamic">—</span>
+                    </div>
+                    <div class="analysis-item">
+                        <span class="analysis-label">SECTIONS</span>
+                        <span class="analysis-value" id="analysisSections">—</span>
+                    </div>
+                </div>
+                <div class="analysis-verdict" id="analysisVerdict">—</div>
+            </div>
+
+            <!-- Real-Time Spectrum Analyzer -->
+            <div class="spectrum-section">
+                <div class="spectrum-header">
+                    <span class="spectrum-title">LIVE ANALYZER</span>
+                    <span class="spectrum-sub">dashed = target curve</span>
+                </div>
+                <canvas id="spectrumCanvas" class="spectrum-canvas"></canvas>
+            </div>
+
+            <!-- Live Corrections Display -->
+            <div class="corrections-bar">
+                <div class="corr-item">
+                    <span class="corr-label">LOW</span>
+                    <span class="corr-value neutral" id="corrLow">0.0</span>
+                    <span class="corr-unit">dB</span>
+                </div>
+                <div class="corr-item">
+                    <span class="corr-label">MUD</span>
+                    <span class="corr-value neutral" id="corrMud">0.0</span>
+                    <span class="corr-unit">dB</span>
+                </div>
+                <div class="corr-item">
+                    <span class="corr-label">PRESENCE</span>
+                    <span class="corr-value neutral" id="corrPresence">0.0</span>
+                    <span class="corr-unit">dB</span>
+                </div>
+                <div class="corr-item">
+                    <span class="corr-label">AIR</span>
+                    <span class="corr-value neutral" id="corrAir">0.0</span>
+                    <span class="corr-unit">dB</span>
+                </div>
+                <div class="corr-item corr-comp">
+                    <span class="corr-label">COMP</span>
+                    <span class="corr-value neutral" id="corrComp">-18 / 2.0</span>
+                    <span class="corr-unit">thr / ratio</span>
+                </div>
+            </div>
+
+            <!-- SINGLE BLOOM KNOB + METERS -->
+            <div class="controls-row">
+                <!-- Input Meter -->
+                <div class="meter-column">
+                    <div class="meter-wrap">
+                        <canvas id="inputMeter" class="meter-canvas" width="14" height="140"></canvas>
+                    </div>
+                    <span class="meter-label">IN</span>
+                </div>
+
+                <!-- BLOOM Flower Knob (the single control) -->
+                <div class="bloom-knob-group">
+                    <div class="knob-container bloom-knob" id="bloomKnobContainer">
+                        <canvas id="bloomKnob" class="bloom-canvas" width="160" height="160"></canvas>
+                        <div class="knob-value bloom-value" id="bloomValue">50%</div>
+                    </div>
+                    <span class="knob-label bloom-label">BLOOM</span>
+                    <span class="knob-sublabel">Adaptive Processing</span>
+                </div>
+
+                <!-- Output Meter -->
+                <div class="meter-column">
+                    <div class="meter-wrap">
+                        <canvas id="outputMeter" class="meter-canvas" width="14" height="140"></canvas>
+                    </div>
+                    <span class="meter-label">OUT</span>
+                </div>
+            </div>
+
+            <!-- Readout Bar -->
+            <div class="readout-bar">
+                <div class="readout-item">
+                    <span class="readout-label">GR</span>
+                    <span class="readout-value" id="grReadout">0.0 dB</span>
+                </div>
+                <div class="readout-item">
+                    <span class="readout-label">LUFS</span>
+                    <span class="readout-value" id="lufsReadout">— LUFS</span>
+                </div>
+                <div class="readout-item">
+                    <span class="readout-label">PEAK</span>
+                    <span class="readout-value" id="peakReadout">— dB</span>
+                </div>
+            </div>
+
+            <!-- Export Bar -->
+            <div id="exportBar" class="export-bar hidden">
+                <div class="export-settings">
+                    <select id="sampleRate" class="export-select">
+                        <option value="44100">44.1 kHz</option>
+                        <option value="48000" selected>48 kHz</option>
+                        <option value="96000">96 kHz</option>
+                    </select>
+                    <select id="bitDepth" class="export-select">
+                        <option value="16">16-bit</option>
+                        <option value="24" selected>24-bit</option>
+                        <option value="32">32-bit</option>
+                    </select>
+                </div>
+                <button id="exportBtn" class="export-btn" title="Export (E)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                    <span class="export-btn-text">EXPORT WAV</span>
+                </button>
+            </div>
+
+            <!-- Processing Overlay -->
+            <div id="processingOverlay" class="processing-overlay hidden">
+                <div class="processing-spinner"></div>
+                <p class="processing-text">Mastering...</p>
+            </div>
+
+            <div class="panel-bottom-bevel"></div>
+        </div>
+
+        <!-- Mobile Save Modal -->
+        <div id="mobileSaveModal" class="mobile-save-modal hidden">
+            <div class="mobile-save-inner">
+                <div class="mobile-save-header">
+                    <span class="mobile-save-title">SAVE YOUR FILE</span>
+                    <button id="closeSaveModal" class="mobile-save-close">✕</button>
+                </div>
+                <div id="mobileSaveContent">
+                    <!-- Content injected by JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Keyboard hints (desktop only) -->
+        <div class="hints desktop-only">
+            <span>SPACE</span> Play &nbsp;
+            <span>ENTER</span> Restart &nbsp;
+            <span>ESC</span> Stop &nbsp;
+            <span>B</span> Bypass &nbsp;
+            <span>E</span> Export
+        </div>
+        <div class="brand-footer">by iRRELEVANT CO.</div>
+    </div>
+
+    <script src="audio-engine.js"></script>
+    <script src="ui.js"></script>
+    <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js');}</script>
+</body>
+</html>
